@@ -646,10 +646,6 @@ export function App() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-12 pt-4">
-      <p className="text-sm text-[var(--dim)]">
-        {originInfo.header} ・ 1 位成人 ・ 來回含稅價
-      </p>
-
       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2">
         <div>
           <label htmlFor="origin" className="mb-1 block text-xs text-[var(--dim)]">
@@ -730,11 +726,6 @@ export function App() {
           </button>
         ))}
       </div>
-
-      <p className="mt-2.5 flex items-center gap-1.5 text-sm text-[var(--dim)]">
-        <SuitcaseIcon className="shrink-0 text-base" />
-        {originInfo.baggageNote}
-      </p>
 
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="托運行李篩選">
         <button
