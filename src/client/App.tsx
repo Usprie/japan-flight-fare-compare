@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Board } from "./api";
+import { api, ApiError, type Board } from "./api";
 type Fare = Board["outFares"][number];
 
 const AIRLINE_LABEL: Record<string, string> = {
@@ -558,6 +558,18 @@ export function App() {
       void queryClient.invalidateQueries({ queryKey: ["board"] });
     },
     onError: (e) => {
+      if (e instanceof ApiError && e.status === 429) {
+        const minutes =
+          e.retryAfterSeconds != null
+            ? Math.ceil(e.retryAfterSeconds / 60)
+            : null;
+        setRefreshNote(
+          minutes != null
+            ? `剛抓過價了，還要等 ${minutes} 分鐘才能再抓`
+            : e.message,
+        );
+        return;
+      }
       setRefreshNote(`抓價失敗：${e instanceof Error ? e.message : String(e)}`);
     },
   });

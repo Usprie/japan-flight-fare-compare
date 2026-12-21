@@ -54,14 +54,30 @@ export interface RefreshResult {
   fetchedAt: number | null;
 }
 
+export class ApiError extends Error {
+  status: number;
+  retryAfterSeconds: number | null;
+  constructor(message: string, status: number, retryAfterSeconds: number | null) {
+    super(message);
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function readJson<T>(res: Response): Promise<T> {
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    const body =
+      typeof data === "object" && data !== null
+        ? (data as { error?: unknown; retryAfterSeconds?: unknown })
+        : null;
     const message =
-      typeof data === "object" && data !== null && "error" in data
-        ? String((data as { error: unknown }).error)
-        : `HTTP ${res.status}`;
-    throw new Error(message);
+      body && "error" in body ? String(body.error) : `HTTP ${res.status}`;
+    const retryAfterSeconds =
+      body && typeof body.retryAfterSeconds === "number"
+        ? body.retryAfterSeconds
+        : null;
+    throw new ApiError(message, res.status, retryAfterSeconds);
   }
   return data as T;
 }
@@ -71,9 +87,9 @@ export const api = {
     const qs = new URLSearchParams({ origin: args.origin, dest: args.dest });
     return readJson<Board>(await fetch(`/api/board?${qs.toString()}`));
   },
-  // Manual refresh is secret-guarded on the server (daily cron does the
-  // real work), so from the public page this normally returns 401 with an
-  // explanation. Kept so the UI button reports that honestly.
+  // Public manual refresh: server rate-limits to one call per 5 minutes
+  // (429 with retryAfterSeconds during cooldown). Daily cron does the
+  // full refresh.
   async refreshFares(args: { force: boolean }): Promise<RefreshResult> {
     return readJson<RefreshResult>(
       await fetch("/api/refresh", {

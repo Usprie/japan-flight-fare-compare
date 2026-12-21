@@ -17,8 +17,9 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
-  // Set with `wrangler secret put REFRESH_SECRET` (or dashboard). Guards
-  // POST /api/refresh. Never commit the value.
+  // Set with `wrangler secret put REFRESH_SECRET` (or dashboard). A correct
+  // X-Refresh-Secret header bypasses the manual-refresh cooldown below.
+  // Never commit the value.
   REFRESH_SECRET?: string;
 }
 
@@ -105,6 +106,11 @@ const FRESH_MS = 20 * 60 * 60 * 1000;
 // each window is 1 Kiwi fetch + 1 D1 read + 1 D1 batch. Keep this small.
 const DEFAULT_CHUNK = 5;
 const MAX_CHUNK = 10;
+// Public manual refresh (no secret) is globally rate-limited to one call
+// per cooldown; the timestamp lives in refresh_windows under a special key
+// (board stats only read ow:/rt: keys, so it never pollutes them).
+const MANUAL_REFRESH_KEY = "__manual_refresh__";
+const MANUAL_COOLDOWN_MS = 5 * 60 * 1000;
 
 function carrierGroup(code: string): string {
   return AIRASIA_CODES.has(code) ? "AK" : code;
@@ -599,8 +605,8 @@ async function refreshChunk(
     ]).catch(() => undefined);
   }
   const latest = await env.DB.prepare(
-    "SELECT MAX(fetched_at) AS m FROM refresh_windows",
-  ).first<{ m: number | null }>();
+    "SELECT MAX(fetched_at) AS m FROM refresh_windows WHERE key != ?",
+  ).bind(MANUAL_REFRESH_KEY).first<{ m: number | null }>();
   return {
     processed,
     failed,
@@ -776,6 +782,27 @@ async function secretMatches(env: Env, provided: string | null): Promise<boolean
   return diff === 0;
 }
 
+// Atomically claim the manual-refresh slot. Returns 0 when claimed, else
+// seconds until the cooldown expires. The conditional upsert makes two
+// simultaneous calls race-safe: only one updates the row.
+async function claimManualRefresh(env: Env): Promise<number> {
+  const now = Date.now();
+  const res = await env.DB.prepare(
+    `INSERT INTO refresh_windows (key, fetched_at, last_error, updated_at)
+     VALUES (?, ?, NULL, ?)
+     ON CONFLICT(key) DO UPDATE SET fetched_at=excluded.fetched_at,
+       updated_at=excluded.updated_at
+     WHERE refresh_windows.fetched_at IS NULL
+        OR refresh_windows.fetched_at <= ?`,
+  ).bind(MANUAL_REFRESH_KEY, now, now, now - MANUAL_COOLDOWN_MS).run();
+  if ((res.meta.changes ?? 0) > 0) return 0;
+  const row = await env.DB.prepare(
+    "SELECT fetched_at FROM refresh_windows WHERE key = ?",
+  ).bind(MANUAL_REFRESH_KEY).first<{ fetched_at: number | null }>();
+  const last = row?.fetched_at ?? now;
+  return Math.max(1, Math.ceil((last + MANUAL_COOLDOWN_MS - now) / 1000));
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -794,14 +821,34 @@ export default {
       }
       if (url.pathname === "/api/refresh") {
         if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
-        // Secret-guarded: the public page cannot trigger fare fetching.
-        // Daily cron does the refresh; manual calls are for the owner.
-        // For extra protection add a Cloudflare WAF rate-limiting rule on
-        // /api/refresh in the dashboard (see README).
-        if (!(await secretMatches(env, request.headers.get("X-Refresh-Secret")))) {
+        // Public manual refresh: allowed, but globally rate-limited to one
+        // call per 5 minutes and always one non-force chunk (body params
+        // ignored, so nobody can force re-fetch fresh windows). A correct
+        // REFRESH_SECRET bypasses the cooldown and may pass force/limit/
+        // offset. Daily cron is unaffected. For extra protection add a
+        // Cloudflare WAF rate-limiting rule on /api/refresh (see README).
+        const owner = await secretMatches(
+          env,
+          request.headers.get("X-Refresh-Secret"),
+        );
+        if (!owner) {
+          const retryAfterSeconds = await claimManualRefresh(env);
+          if (retryAfterSeconds > 0) {
+            const minutes = Math.ceil(retryAfterSeconds / 60);
+            return json(
+              {
+                error: `剛抓過價了，還要等 ${minutes} 分鐘才能再抓；票價也會由每日排程自動更新`,
+                retryAfterSeconds,
+              },
+              429,
+            );
+          }
           return json(
-            { error: "手動抓價需要管理員密鑰；票價由每日排程自動更新" },
-            401,
+            await refreshChunk(env, {
+              force: false,
+              limit: DEFAULT_CHUNK,
+              offset: 0,
+            }),
           );
         }
         let force = false;
