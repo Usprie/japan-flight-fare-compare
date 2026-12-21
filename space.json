@@ -1,8 +1,0 @@
-{
-  "description": "A flight fare comparison app for direct routes from Taoyuan (TPE, 30 Japanese destinations incl. Hokuriku Komatsu/Niigata/Toyama), Taipei Songshan (TSA), and Taichung (RMQ) across Peach, EVA Air, Scoot, AirAsia, Thai Lion Air, China Airlines, Starlux, ANA, Tigerair Taiwan, Jetstar Japan, VietJet Thailand, Japan Airlines, and Cathay Pacific, showing monthly and trip-length lowest fares with baggage labels and a toggle to show only fares including checked baggage on both legs. Japan Airlines is not sold by the Kiwi.com fare source, so it shows an official-site link until the source carries it.",
-  "entry": "client/dist/index.html",
-  "name": "日本機票比價",
-  "platformVersion": 33,
-  "runtime": "typescript",
-  "slug": "ri-ben-ji-piao-bi-jia"
-}
