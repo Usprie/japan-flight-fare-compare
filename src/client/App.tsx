@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Board } from "./api";
 type Fare = Board["outFares"][number];
 
@@ -537,38 +537,94 @@ export function App() {
     queryFn: () => api.getBoard({ origin, dest }),
   });
 
-  const refreshMutation = useMutation({
-    mutationFn: async (force: boolean) => {
-      let remaining = -1;
-      for (let i = 0; i < 1; i++) {
-        const res = await api.refreshFares({ force: force && i === 0 });
-        remaining = res.remaining;
-        setRefreshNote(
-          res.remaining > 0
-            ? `抓價中…還剩 ${res.remaining} 個區間`
-            : res.failed > 0
-              ? `抓價完成，${res.failed} 個區間失敗（保留舊價）`
-              : "抓價完成",
-        );
-        if (res.remaining <= 0 || res.processed === 0) break;
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshProgress, setRefreshProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const stopRefreshRef = useRef(false);
+
+  // 按一次自動連續抓到滿：每 ~1.6 秒打一次 /api/refresh（伺服器全站
+  // 1.5 秒冷卻），429 就照 retryAfterSeconds 等；每輪重抓 board 更新
+  // 進度。抓滿、連續多輪無進展、連續 3 次失敗，或使用者再按一次停止。
+  const startRefresh = async () => {
+    if (refreshing) {
+      stopRefreshRef.current = true;
+      return;
+    }
+    stopRefreshRef.current = false;
+    setRefreshing(true);
+    const sleep = (ms: number) =>
+      new Promise((r) => setTimeout(r, ms));
+    let failures = 0;
+    let noProgress = 0;
+    let prevRemaining = Number.POSITIVE_INFINITY;
+    let first = true;
+    let progress: { done: number; total: number } | null = null;
+    try {
+      while (!stopRefreshRef.current) {
+        try {
+          const res = await api.refreshFares({ force: first });
+          first = false;
+          failures = 0;
+          const done = Math.max(0, res.total - res.remaining);
+          progress = { done, total: res.total };
+          setRefreshProgress(progress);
+          await queryClient.invalidateQueries({ queryKey: ["board"] });
+          if (res.remaining <= 0) {
+            setRefreshNote(
+              res.failed > 0
+                ? `抓價完成，${res.failed} 個區間失敗（保留舊價）`
+                : `抓價完成 ${done}/${res.total}`,
+            );
+            break;
+          }
+          if (res.processed === 0 || res.remaining >= prevRemaining) {
+            noProgress++;
+          } else {
+            noProgress = 0;
+          }
+          prevRemaining = res.remaining;
+          if (noProgress >= 5) {
+            setRefreshNote(
+              `抓價暫停：連續多輪沒有新進展（${done}/${res.total}），稍後再按或等每日排程`,
+            );
+            break;
+          }
+          setRefreshNote(`抓價中… ${done}/${res.total}`);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 429) {
+            const wait = (e.retryAfterSeconds ?? 2) * 1000 + 100;
+            setRefreshNote(
+              progress
+                ? `抓價中… ${progress.done}/${progress.total}（等冷卻）`
+                : "剛抓過價了，等冷卻中…",
+            );
+            await sleep(wait);
+            continue;
+          }
+          failures++;
+          if (failures >= 3) {
+            setRefreshNote(
+              `抓價失敗：${e instanceof Error ? e.message : String(e)}（已連續失敗 3 次，先停下）`,
+            );
+            break;
+          }
+        }
+        await sleep(1600);
       }
-      return remaining;
-    },
-    onSuccess: () => {
+      if (stopRefreshRef.current) {
+        setRefreshNote((prev) =>
+          prev && prev.startsWith("抓價中")
+            ? `已停止抓價${progress ? `（${progress.done}/${progress.total}）` : ""}`
+            : prev,
+        );
+      }
+    } finally {
+      setRefreshing(false);
       void queryClient.invalidateQueries({ queryKey: ["board"] });
-    },
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 429) {
-        setRefreshNote(
-          e.retryAfterSeconds != null
-            ? `剛抓過價了，還要等 ${e.retryAfterSeconds} 秒才能再抓`
-            : e.message,
-        );
-        return;
-      }
-      setRefreshNote(`抓價失敗：${e instanceof Error ? e.message : String(e)}`);
-    },
-  });
+    }
+  };
 
   const data = board.data;
   const destName =
@@ -825,7 +881,7 @@ export function App() {
           </>
         ) : (
           <div className="py-6 text-center">
-            {airline === "JL" && !refreshMutation.isPending ? (
+            {airline === "JL" && !refreshing ? (
               <>
                 <p className="text-[var(--dim)]">
                   日航目前不在票價來源 Kiwi.com
@@ -843,13 +899,13 @@ export function App() {
             ) : (
               <>
                 <p className="text-[var(--dim)]">
-                  {refreshMutation.isPending
+                  {refreshing
                     ? "正在抓取票價，稍等一下…"
                     : onlyCheckedBaggage
                       ? "目前抓到的票價裡，沒有去程與回程都含托運的組合（廉航最低價多半不含托運，需在官網另加購）"
                       : "這個航點目前沒有抓到符合的票價"}
                 </p>
-                {!refreshMutation.isPending && onlyCheckedBaggage && (
+                {!refreshing && onlyCheckedBaggage && (
                   <button
                     type="button"
                     className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2 font-bold text-white"
@@ -858,11 +914,11 @@ export function App() {
                     看全部票價
                   </button>
                 )}
-                {!refreshMutation.isPending && !onlyCheckedBaggage && (
+                {!refreshing && !onlyCheckedBaggage && (
                   <button
                     type="button"
                     className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2 font-bold text-white"
-                    onClick={() => refreshMutation.mutate(true)}
+                    onClick={() => void startRefresh()}
                   >
                     重新抓價
                   </button>
@@ -882,14 +938,15 @@ export function App() {
         </span>
         <button
           type="button"
-          disabled={refreshMutation.isPending}
-          className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-sm font-semibold disabled:opacity-50"
-          onClick={() => refreshMutation.mutate(true)}
+          className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-sm font-semibold"
+          onClick={() => void startRefresh()}
         >
-          {refreshMutation.isPending ? "抓價中…" : "↻ 重新抓價"}
+          {refreshing
+            ? `■ 停止抓價${refreshProgress ? ` ${refreshProgress.done}/${refreshProgress.total}` : ""}`
+            : "↻ 重新抓價"}
         </button>
         {refreshNote && <span className="text-sm text-[var(--dim)]">{refreshNote}</span>}
-        {data && data.windowsDone < data.windowsTotal && !refreshMutation.isPending && (
+        {data && data.windowsDone < data.windowsTotal && (
           <span className="text-sm text-[var(--dim)]">
             資料完整度 {data.windowsDone}/{data.windowsTotal}
           </span>

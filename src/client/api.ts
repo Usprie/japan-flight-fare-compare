@@ -87,9 +87,9 @@ export const api = {
     const qs = new URLSearchParams({ origin: args.origin, dest: args.dest });
     return readJson<Board>(await fetch(`/api/board?${qs.toString()}`));
   },
-  // Public manual refresh: server rate-limits to one call per 5 minutes
-  // (429 with retryAfterSeconds during cooldown). Daily cron does the
-  // full refresh.
+  // Public manual refresh: server rate-limits to one call per 1.5 seconds
+  // site-wide (429 with retryAfterSeconds during cooldown); the UI loops
+  // this until all windows are fresh. Daily cron also refreshes fully.
   async refreshFares(args: { force: boolean }): Promise<RefreshResult> {
     return readJson<RefreshResult>(
       await fetch("/api/refresh", {
