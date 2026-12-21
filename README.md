@@ -89,3 +89,5 @@ npm run deploy
 - `src/client/` — React 前端（App.tsx 沿用原版 UI）
 - `migrations/0001_init.sql` — D1 資料表
 - `wrangler.toml` — 部署設定（assets、D1 binding、cron）
+
+<!-- redeploy -->
