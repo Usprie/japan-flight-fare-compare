@@ -1,0 +1,29 @@
+# 日本機票比價 — Cloudflare Workers + D1 + static assets（免費方案可跑）
+name = "japan-flight-fare-compare"
+main = "src/worker/index.ts"
+compatibility_date = "2026-12-01"
+
+# 前端 build 產物（npm run build 產生 dist/）
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+# 只有 /api/* 進 Worker，其餘直接回靜態檔（不消耗 Worker 請求額度）
+run_worker_first = ["/api/*"]
+
+# D1 資料庫：先在 dashboard 或用 wrangler 建好，再把 database_id 換成你的
+[[d1_databases]]
+binding = "DB"
+database_name = "japan-flight-fares"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# 每日抓價：台北 07:56 開始（UTC 23:56），之後每分鐘處理一小批
+# 過期區間，直到全部更新完（免費方案單次 CPU/子請求有限，必須分段）。
+# 第二條涵蓋 UTC 00:00–06:59（台北 08:00–14:59），通常中午前完成；
+# 全部新鮮時每分鐘只做一次便宜的檢查。
+[triggers]
+crons = ["56 23 * * *", "* 0-6 * * *"]
+
+# REFRESH_SECRET 不要寫在這裡，用 secret 設定：
+#   npx wrangler secret put REFRESH_SECRET
+# 或 dashboard → Worker → Settings → Variables and Secrets

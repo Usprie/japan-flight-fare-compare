@@ -1,0 +1,2 @@
+# 本機開發用（複製成 .dev.vars，不要 commit 真值）
+REFRESH_SECRET=change-me-local-only
