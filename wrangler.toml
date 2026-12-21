@@ -14,7 +14,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "japan-flight-fares"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "556b6ee0-c6c4-4e40-b82e-875300fc05ee"
 migrations_dir = "migrations"
 
 # 每日抓價：台北 07:56 開始（UTC 23:56），之後每分鐘處理一小批
