@@ -34,7 +34,7 @@ Static Assets（前端網頁），全部在免費方案額度內設計。
 之後每次 push 到 GitHub 都會自動重新部署。
 
 ### 5. 設定手動抓價密鑰（REFRESH_SECRET，選配）
-網頁上的「重新抓價」任何人都能按，但全站每 30 秒只能抓一次
+網頁上的「重新抓價」任何人都能按，但全站每 1.5 秒只能抓一次
 （冷卻中會回 429 並顯示還要等幾分鐘），避免陌生人亂打吃額度。
 帶正確密鑰的呼叫可以繞過冷卻、連續抓（例如下面的 PowerShell 迴圈），
 所以建議還是設。自己想一串長密碼
@@ -80,7 +80,7 @@ npm run deploy
   這是免費版的取捨，不是 bug。升級 Workers Paid（US$5/月）後可把
   `src/worker/index.ts` 的 `DEFAULT_CHUNK` 調大、cron 改回每日一次。
 - D1 免費版每日寫入 10 萬列；程式只寫有變動的票價列，正常使用不會超。
-- 網頁上的「重新抓價」按鈕任何人都能按，但全站每 30 秒限一次、
+- 網頁上的「重新抓價」按鈕任何人都能按，但全站每 1.5 秒限一次、
   每次只抓一小批（5 個區間）且不強制重抓新鮮資料；冷卻中回 429。
   帶 `X-Refresh-Secret` 密鑰的呼叫不受冷卻限制。日常主要靠排程。
 - 想再加一層防護：後台 **Security → WAF → Rate limiting rules**，
@@ -88,7 +88,7 @@ npm run deploy
 
 ## 檔案結構
 
-- `src/worker/index.ts` — Worker：`/api/board`、`/api/refresh`（30 秒冷卻限流、密鑰繞過）、
+- `src/worker/index.ts` — Worker：`/api/board`、`/api/refresh`（1.5 秒冷卻限流、密鑰繞過）、
   cron 抓價、Kiwi GraphQL 查詢、D1 差異寫入
 - `src/client/` — React 前端（App.tsx 沿用原版 UI）
 - `migrations/0001_init.sql` — D1 資料表

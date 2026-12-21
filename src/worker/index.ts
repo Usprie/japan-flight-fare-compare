@@ -110,7 +110,7 @@ const MAX_CHUNK = 10;
 // per cooldown; the timestamp lives in refresh_windows under a special key
 // (board stats only read ow:/rt: keys, so it never pollutes them).
 const MANUAL_REFRESH_KEY = "__manual_refresh__";
-const MANUAL_COOLDOWN_MS = 30 * 1000;
+const MANUAL_COOLDOWN_MS = 1500;
 
 function carrierGroup(code: string): string {
   return AIRASIA_CODES.has(code) ? "AK" : code;
