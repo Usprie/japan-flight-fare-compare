@@ -559,13 +559,9 @@ export function App() {
     },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 429) {
-        const minutes =
-          e.retryAfterSeconds != null
-            ? Math.ceil(e.retryAfterSeconds / 60)
-            : null;
         setRefreshNote(
-          minutes != null
-            ? `剛抓過價了，還要等 ${minutes} 分鐘才能再抓`
+          e.retryAfterSeconds != null
+            ? `剛抓過價了，還要等 ${e.retryAfterSeconds} 秒才能再抓`
             : e.message,
         );
         return;

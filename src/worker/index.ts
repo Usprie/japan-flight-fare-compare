@@ -110,7 +110,7 @@ const MAX_CHUNK = 10;
 // per cooldown; the timestamp lives in refresh_windows under a special key
 // (board stats only read ow:/rt: keys, so it never pollutes them).
 const MANUAL_REFRESH_KEY = "__manual_refresh__";
-const MANUAL_COOLDOWN_MS = 5 * 60 * 1000;
+const MANUAL_COOLDOWN_MS = 30 * 1000;
 
 function carrierGroup(code: string): string {
   return AIRASIA_CODES.has(code) ? "AK" : code;
@@ -834,10 +834,9 @@ export default {
         if (!owner) {
           const retryAfterSeconds = await claimManualRefresh(env);
           if (retryAfterSeconds > 0) {
-            const minutes = Math.ceil(retryAfterSeconds / 60);
             return json(
               {
-                error: `剛抓過價了，還要等 ${minutes} 分鐘才能再抓；票價也會由每日排程自動更新`,
+                error: `剛抓過價了，還要等 ${retryAfterSeconds} 秒才能再抓；票價也會由每日排程自動更新`,
                 retryAfterSeconds,
               },
               429,
