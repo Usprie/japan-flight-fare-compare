@@ -17,12 +17,10 @@ database_name = "japan-flight-fares"
 database_id = "556b6ee0-c6c4-4e40-b82e-875300fc05ee"
 migrations_dir = "migrations"
 
-# 每日抓價：台北 07:56 開始（UTC 23:56），之後每分鐘處理一小批
-# 過期區間，直到全部更新完（免費方案單次 CPU/子請求有限，必須分段）。
-# 第二條涵蓋 UTC 00:00–06:59（台北 08:00–14:59），通常中午前完成；
-# 全部新鮮時每分鐘只做一次便宜的檢查。
+# 全天抓價：每分鐘處理一小批超過 4 小時未更新的區間，
+# 等於一天約更新 5–6 輪（免費方案單次 CPU/子請求有限，必須分段）。
 [triggers]
-crons = ["56 23 * * *", "* 0-6 * * *"]
+crons = ["* * * * *"]
 
 # REFRESH_SECRET 不要寫在這裡，用 secret 設定：
 #   npx wrangler secret put REFRESH_SECRET

@@ -101,7 +101,7 @@ const ORIGINS: OriginConfig[] = [
 
 const AIRASIA_CODES = new Set(["AK", "FD", "D7", "XJ", "QZ"]);
 const HORIZON_MONTHS = 9;
-const FRESH_MS = 20 * 60 * 60 * 1000;
+const FRESH_MS = 4 * 60 * 60 * 1000;
 // Windows per invocation. Workers Free allows 50 subrequests and 10 ms CPU;
 // each window is 1 Kiwi fetch + 1 D1 read + 1 D1 batch. Keep this small.
 const DEFAULT_CHUNK = 5;
